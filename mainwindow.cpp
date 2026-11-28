@@ -12,6 +12,7 @@
 #include <QGraphicsTextItem>
 #include <QPainter>
 #include <QImage>
+#include "compacter.hpp"
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -378,3 +379,32 @@ void MainWindow::fill_tree()
     scene->setSceneRect(scene->itemsBoundingRect().adjusted(-20, -20, 20, 20));
     ui->graphicsView->resetTransform();
 }
+
+void MainWindow::on_pushButton_save_clicked()
+{
+    if (!huffman) {
+        QMessageBox::warning(this, "Erro", "Clique em \"Compactar\" antes de salvar.");
+        return;
+    }
+
+    const QString path = QFileDialog::getSaveFileName(
+        this, "Salvar arquivo compactado",
+        QDir::homePath() + "/arq_zipado.tar",
+        "Arquivo compactado (*.tar)");
+    if (path.isEmpty()) return;   // usuário cancelou
+
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    HT::compacter c(huffman->get_encoded_text(), *huffman);
+    const int status = c.compactador(path.toStdString());
+    QApplication::restoreOverrideCursor();
+
+    switch (status) {
+    case 1: QMessageBox::critical(this, "Erro", "Falha ao gravar os dados compactados."); return;
+    case 2: QMessageBox::critical(this, "Erro", "Falha ao gravar a tabela de códigos."); return;
+    case 3: QMessageBox::critical(this, "Erro", "Não foi possível criar o .tar."); return;
+    }
+
+    ui->lineEdit_compPath->setText(path);   // já deixa pronto na aba Descompactar
+    statusBar()->showMessage("Salvo em " + path, 5000);
+}
+

@@ -20,14 +20,14 @@ public:
     compacter(const std::wstring &_encoded, const HT::huffman &_huffman) : encoded(_encoded), huffman(_huffman){}
 
     /// Função para converter a wstring encoded gerada pela huffman em bytes, além de salvar o arquivo compactado.
-    void compactador();
+    int compactador(const std::string &tarPath);
 
 private:
     std::wstring encoded;
-    HT::huffman huffman;
+    const HT::huffman &huffman;
 
     ///Função usada dentro do compacter para obter os meta dados da árvore.
-    void codificator();
+    bool codificator();
 
 };
 
