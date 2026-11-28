@@ -3,6 +3,7 @@
 
 #include <QMainWindow>
 #include "huffman.hpp"
+#include <QGraphicsScene>
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -18,7 +19,7 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
-    HT::huffman huffman;
+    std::unique_ptr<HT::huffman> huffman;
 
 private slots:
     void on_pushButton_clicked();
@@ -31,11 +32,23 @@ private slots:
 
     void on_pushButton_descomp_clicked();
 
+    void on_pushButton_zoomOut_clicked();
+
+    void on_pushButton_zoomReset_clicked();
+
+    void on_pushButton_zoomIn_clicked();
+
+    void on_pushButton_export_clicked();
+
 private:
     Ui::MainWindow *ui;
     void fill_table();
     void fill_stats(qint64 originalBytes);
     void fill_bits();
     QString encodedBits;
+
+    QGraphicsScene *scene;
+    void fill_tree();
+    qreal layout_node(const HT::node *n, int depth, const QString &code, int &leafCounter);
 };
 #endif // MAINWINDOW_H

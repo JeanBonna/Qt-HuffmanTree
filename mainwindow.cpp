@@ -9,12 +9,22 @@
 #include <QElapsedTimer>
 #include "descompacter.hpp"
 
+#include <QGraphicsTextItem>
+#include <QPainter>
+#include <QImage>
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
     ui->tableWidget->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+
+    scene = new QGraphicsScene(this);
+    ui->graphicsView->setScene(scene);
+    ui->graphicsView->setRenderHint(QPainter::Antialiasing);
+    ui->graphicsView->setDragMode(QGraphicsView::ScrollHandDrag);
+    ui->graphicsView->setBackgroundBrush(Qt::white);
 }
 
 MainWindow::~MainWindow()
@@ -41,19 +51,23 @@ void MainWindow::on_pushButton_clicked()
         return;
     }
 
-    huffman = HT::huffman(text.toStdWString());
-    ui->tabWidget->setCurrentIndex(1);
+    huffman = std::make_unique<HT::huffman>(text.toStdWString());
+    // ui->tabWidget->setCurrentIndex(1);
+
+    ui->plainTextEdit->setPlainText(text);
+    ui->plainTextEdit->setReadOnly(true);
     fill_table();
     fill_stats(file.size());
     fill_bits();
+    fill_tree();
 }
 
 void MainWindow::fill_table()
 {
-    // if (huffman) return;
+    if (!huffman) return;
 
-    const auto freqs = huffman.get_char_frequencies();
-    const auto codes = huffman.get_huffman_codes();
+    const auto freqs = huffman->get_char_frequencies();
+    const auto codes = huffman->get_huffman_codes();
 
     ui->tableWidget->setSortingEnabled(false);
     ui->tableWidget->clearContents();
@@ -64,21 +78,34 @@ void MainWindow::fill_table()
         // Torna visíveis os caracteres invisíveis
         QString chText;
         switch (ch) {
-        case L' ':  chText = "␣ (espaço)"; break;
-        case L'\n': chText = "\\n";        break;
-        case L'\t': chText = "\\t";        break;
-        case L'\r': chText = "\\r";        break;
-        default:    chText = QString::fromWCharArray(&ch, 1);
+        case L' ':
+            chText = "␣ (espaço)";
+            break;
+        case L'\n':
+            chText = "\\n";
+            break;
+        case L'\t':
+            chText = "\\t";
+            break;
+        case L'\r':
+            chText = "\\r";
+            break;
+        default:
+            chText = QString::fromWCharArray(&ch, 1);
         }
 
         auto it = codes.find(ch);
-        QString code = (it != codes.end()) ? QString::fromStdWString(it->second) : "";
+        QString code =
+            (it != codes.end()) ? QString::fromStdWString(it->second) : "";
         int bits = code.length();
 
         // Números via setData para a ordenação ser numérica, não alfabética
-        auto *itemFreq  = new QTableWidgetItem;  itemFreq->setData(Qt::DisplayRole, freq);
-        auto *itemBits  = new QTableWidgetItem;  itemBits->setData(Qt::DisplayRole, bits);
-        auto *itemTotal = new QTableWidgetItem;  itemTotal->setData(Qt::DisplayRole, freq * bits);
+        auto *itemFreq = new QTableWidgetItem;
+        itemFreq->setData(Qt::DisplayRole, freq);
+        auto *itemBits = new QTableWidgetItem;
+        itemBits->setData(Qt::DisplayRole, bits);
+        auto *itemTotal = new QTableWidgetItem;
+        itemTotal->setData(Qt::DisplayRole, freq * bits);
 
         ui->tableWidget->setItem(row, 0, new QTableWidgetItem(chText));
         ui->tableWidget->setItem(row, 1, itemFreq);
@@ -95,8 +122,8 @@ void MainWindow::fill_table()
 
 void MainWindow::fill_stats(qint64 originalBytes)
 {
-    const auto freqs = huffman.get_char_frequencies();
-    const auto codes = huffman.get_huffman_codes();
+    const auto freqs = huffman->get_char_frequencies();
+    const auto codes = huffman->get_huffman_codes();
 
     // Total de bits comprimidos = soma de (frequência × tamanho do código)
     qint64 compressedBits = 0;
@@ -123,7 +150,7 @@ void MainWindow::fill_stats(qint64 originalBytes)
 
 void MainWindow::fill_bits()
 {
-    encodedBits = QString::fromStdWString(huffman.get_encoded_text());
+    encodedBits = QString::fromStdWString(huffman->get_encoded_text());
 
     constexpr qsizetype MAX_PREVIEW = 100'000;   // bits mostrados na tela
     const qsizetype n = qMin(encodedBits.size(), MAX_PREVIEW);
@@ -168,8 +195,6 @@ void MainWindow::on_pushButtonopen_clicked()
     ui->lineEdit->setText(path);
     QFile file(path);
     if (file.open(QIODevice::ReadOnly)) {
-        // lê só os primeiros 20 KB, para não travar com arquivos grandes
-        // ui->plainTextEdit->setPlainText(QString::fromUtf8(file.read(20 * 1024)));
         ui->plainTextEdit->setPlainText(QString::fromUtf8(file.readAll()));
         ui->plainTextEdit->setReadOnly(true);
     }
@@ -233,3 +258,123 @@ void MainWindow::on_pushButton_descomp_clicked()
     statusBar()->showMessage("Descompactado em " + outPath, 5000);
 }
 
+
+void MainWindow::on_pushButton_zoomOut_clicked()
+{
+    ui->graphicsView->scale(0.8, 0.8);
+}
+
+
+void MainWindow::on_pushButton_zoomReset_clicked()
+{
+     ui->graphicsView->resetTransform();
+}
+
+
+void MainWindow::on_pushButton_zoomIn_clicked()
+{
+    ui->graphicsView->scale(1.25, 1.25);
+}
+
+
+void MainWindow::on_pushButton_export_clicked()
+{
+    if (scene->items().isEmpty()) return;
+    const QString path = QFileDialog::getSaveFileName(
+        this, "Exportar árvore", QDir::homePath() + "/arvore.png", "Imagem PNG (*.png)");
+    if (path.isEmpty()) return;
+
+    const QRectF rect = scene->sceneRect();
+    QImage img(rect.size().toSize() * 2, QImage::Format_ARGB32);
+    img.fill(Qt::white);
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    scene->render(&p, QRectF(img.rect()), rect);
+    p.end();
+
+    if (!img.save(path))
+        QMessageBox::warning(this, "Erro", "Não foi possível salvar a imagem.");
+}
+
+
+static QString char_label(wchar_t ch)
+{
+    switch (ch) {
+    case L' ':  return "␣";
+    case L'\n': return "\\n";
+    case L'\t': return "\\t";
+    case L'\r': return "\\r";
+    default:    return QString::fromWCharArray(&ch, 1);
+    }
+}
+
+qreal MainWindow::layout_node(const HT::node *n, int depth, const QString &code, int &leafCounter)
+{
+    constexpr qreal DX = 50;   // distância horizontal entre folhas
+    constexpr qreal DY = 70;   // distância vertical entre níveis
+    constexpr qreal R  = 18;   // "raio" do nó
+
+    const qreal y = depth * DY;
+    const bool leaf = !n->get_leftnode() && !n->get_rightnode();
+    qreal x;
+
+    if (leaf) {
+        // folhas ganham colunas em sequência: 0, 50, 100...
+        x = leafCounter++ * DX;
+    } else {
+        // primeiro desenha os filhos, depois fica no meio deles
+        const qreal xl = layout_node(n->get_leftnode(),  depth + 1, code + "0", leafCounter);
+        const qreal xr = layout_node(n->get_rightnode(), depth + 1, code + "1", leafCounter);
+        x = (xl + xr) / 2;
+
+        const qreal yc = y + DY;
+        scene->addLine(x, y, xl, yc, QPen(Qt::gray))->setZValue(-1);  // atrás dos nós
+        scene->addLine(x, y, xr, yc, QPen(Qt::gray))->setZValue(-1);
+        auto *t0 = scene->addText("0");
+        t0->setDefaultTextColor(Qt::black);
+        t0->setPos((x + xl) / 2 - 16, (y + yc) / 2 - 14);
+
+
+        auto *t1 = scene->addText("1");
+        t1->setDefaultTextColor(Qt::black);
+        t1->setPos((x + xr) / 2 + 4,  (y + yc) / 2 - 14);
+    }
+
+    QGraphicsItem *shape;
+    QString label;
+    if (leaf) {
+        shape = scene->addRect(x - R, y - R, 2 * R, 2.4 * R,
+                               QPen(Qt::black), QBrush(QColor("#cde4ff")));
+        label = char_label(n->get_character()) + "\n" + QString::number(n->get_frequency());
+        shape->setToolTip(QString("'%1'  freq: %2  código: %3")
+                              .arg(char_label(n->get_character()))
+                              .arg(n->get_frequency())
+                              .arg(code));
+    } else {
+        shape = scene->addEllipse(x - R, y - R, 2 * R, 2 * R,
+                                  QPen(Qt::black), QBrush(Qt::white));
+        label = QString::number(n->get_frequency());
+    }
+
+    auto *text = scene->addText(label);
+    text->setDefaultTextColor(Qt::black);
+    QFont f = text->font(); f.setPointSize(8); text->setFont(f);
+    const QRectF br = text->boundingRect();
+    text->setPos(x - br.width() / 2, (leaf ? y + 0.2 * R : y) - br.height() / 2);  // centraliza
+    text->setAcceptHoverEvents(false);   // tooltip continua vindo do retângulo
+
+    return x;
+}
+
+void MainWindow::fill_tree()
+{
+    scene->clear();
+    const HT::node *root = huffman->get_root();
+    if (!root) return;
+
+    int leafCounter = 0;
+    layout_node(root, 0, "", leafCounter);
+
+    scene->setSceneRect(scene->itemsBoundingRect().adjusted(-20, -20, 20, 20));
+    ui->graphicsView->resetTransform();
+}

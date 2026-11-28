@@ -54,11 +54,13 @@ public:
         return char_frequencies;
     }
 
+    [[nodiscard]] const node* get_root() const noexcept { return root; }
+
 
 
 
 private:
-    HT::node *root;
+    HT::node *root = nullptr;
     std::wstring text;
     std::map<wchar_t, int> char_frequencies;
     std::map<wchar_t, std::wstring> huffman_codes;
