@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "aboutdialog.h"
 #include "ui_mainwindow.h"
 #include <QFile>
 #include <QMessageBox>
@@ -51,6 +52,8 @@ void MainWindow::on_pushButton_clicked()
         QMessageBox::warning(this, "Erro", "O arquivo está vazio.");
         return;
     }
+    statusBar()->showMessage(QString("Compactação iniciada, aguarde!"));
+    QCoreApplication::processEvents();
 
     huffman = std::make_unique<HT::huffman>(text.toStdWString());
     // ui->tabWidget->setCurrentIndex(1);
@@ -61,6 +64,7 @@ void MainWindow::on_pushButton_clicked()
     fill_stats(file.size());
     fill_bits();
     fill_tree();
+    statusBar()->showMessage(QString("Compactação concluída!"));
 }
 
 void MainWindow::fill_table()
@@ -229,6 +233,8 @@ void MainWindow::on_pushButton_descomp_clicked()
     QApplication::setOverrideCursor(Qt::WaitCursor);
     QElapsedTimer timer;
     timer.start();
+    statusBar()->showMessage(QString("Descompactação iniciada, aguarde!"));
+    QCoreApplication::processEvents();
 
     HT::descompacter d;
     const int status = d.descompactar(inPath.toStdString(), outPath.toStdString());
@@ -406,5 +412,12 @@ void MainWindow::on_pushButton_save_clicked()
 
     ui->lineEdit_compPath->setText(path);   // já deixa pronto na aba Descompactar
     statusBar()->showMessage("Salvo em " + path, 5000);
+}
+
+
+void MainWindow::on_action_Sobre_triggered()
+{
+    AboutDialog dialog(this);
+    dialog.exec();
 }
 

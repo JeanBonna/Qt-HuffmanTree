@@ -4,6 +4,7 @@ project(Qt-HuffmanTree LANGUAGES CXX)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets)
 
 qt_standard_project_setup()
+set(CMAKE_AUTORCC ON)
 
 qt_add_executable(Qt-HuffmanTree
     WIN32 MACOSX_BUNDLE
@@ -21,6 +22,7 @@ qt_add_executable(Qt-HuffmanTree
     descompacter.hpp
     compacter.hpp
     aboutdialog.h aboutdialog.cpp aboutdialog.ui
+    resources.qrc
 )
 
 target_link_libraries(Qt-HuffmanTree

@@ -42,6 +42,8 @@ private slots:
 
     void on_pushButton_save_clicked();
 
+    void on_action_Sobre_triggered();
+
 private:
     Ui::MainWindow *ui;
     void fill_table();
